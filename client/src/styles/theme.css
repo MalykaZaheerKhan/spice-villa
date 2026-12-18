@@ -1,0 +1,105 @@
+/* =========================================================
+   Spice Villa - src/styles/theme.css  (React version)
+   Cream & Chili theme. Imported once in main.jsx AFTER Bootstrap.
+   Only Bootstrap grid/utilities for responsiveness - no media queries.
+   ========================================================= */
+
+/* ---------- 1. Colour variables ---------- */
+:root {
+  --sv-cream:  #FAF6EC;   /* page background */
+  --sv-sand:   #EFE5CF;   /* hero, footer, sidebar */
+  --sv-red:    #8E1B1F;   /* buttons, headline accent, borders */
+  --sv-saffron:#E8A317;   /* tags, number circles */
+  --sv-text:   #2B1B14;   /* espresso text */
+  --sv-muted:  #6b5648;   /* small text */
+  --sv-white:  #ffffff;   /* cards */
+}
+
+/* ---------- 2. Base ---------- */
+body { background: var(--sv-cream); color: var(--sv-text); font-family: 'Poppins', sans-serif; }
+h1, h2, h3, h4, h5 { font-family: 'Playfair Display', serif; }
+.sv-accent { color: var(--sv-red); }
+.sv-muted  { color: var(--sv-muted); }
+
+/* ---------- 3. Navigation (transparent: blends with the hero behind it) ---------- */
+.sv-nav { background: transparent; border-bottom: 1px solid rgba(43,27,20,.12); }
+.sv-nav .nav-link { color: var(--sv-text); font-weight: 500; }
+.sv-nav .nav-link:hover, .sv-nav .nav-link.active { color: var(--sv-red); }
+.sv-nav .nav-link.active { box-shadow: inset 0 -2px 0 var(--sv-red); }
+.sv-nav .navbar-toggler { border-color: var(--sv-red); }
+.sv-nav-solid { background: var(--sv-sand); }   /* use on pages that have no hero behind the navbar */
+
+/* ---------- 4. Buttons ---------- */
+.sv-btn { background: var(--sv-red); color: #fff; border: 2px solid var(--sv-red); }
+.sv-btn:hover { background: var(--sv-saffron); border-color: var(--sv-saffron); color: var(--sv-text); }
+.sv-btn-outline { background: transparent; color: var(--sv-red); border: 2px solid var(--sv-red); }
+.sv-btn-outline:hover { background: var(--sv-red); color: #fff; }
+
+/* ---------- 5. Small pieces ---------- */
+.sv-tag { background: var(--sv-saffron); color: var(--sv-text); font-weight: 600; }
+.sv-divider { width: 80px; height: 3px; background: var(--sv-red); margin: 12px auto; }
+.sv-circle { width: 38px; height: 38px; border-radius: 50%; background: var(--sv-saffron); color: var(--sv-text); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.sv-card { background: var(--sv-white); color: var(--sv-text); border: 0; border-top: 5px solid var(--sv-red); box-shadow: 0 2px 10px rgba(43,27,20,.1); }
+.sv-photo { background: var(--sv-sand); border: 2px dashed var(--sv-red); color: var(--sv-red); }
+.sv-photo > div { display: flex; align-items: center; justify-content: center; text-align: center; }
+.sv-arch { border-radius: 999px 999px 0 0; overflow: hidden; border: 3px solid var(--sv-red); }   /* echoes the building arches */
+.sv-arch img { width: 100%; height: 100%; object-fit: cover; }
+
+/* ---------- 6. Sections with faded (transparent) photos ---------- */
+/* paths are relative to THIS file (src/styles) */
+.sv-hero { background: linear-gradient(rgba(250,246,236,.52), rgba(250,246,236,.82)), url('/images/dishes/chicken-malai-boti.jpg') center / cover; }
+.sv-faded   { background: linear-gradient(rgba(250,246,236,.92), rgba(250,246,236,.97)), url('../assets/hero.png') center / cover; }
+.sv-gallery { background: linear-gradient(rgba(239,229,207,.93), rgba(239,229,207,.97)), url('/images/ambience/courtyard-hero.jpg') center / cover; }
+.sv-reserve { background: linear-gradient(rgba(142,27,31,.93), rgba(100,16,20,.96)), url('../assets/hero.png') center / cover; color: var(--sv-cream); }
+.sv-hero-info { border-top: 1px solid rgba(43,27,20,.2); }
+
+/* ---------- 7. Forms (white card on the red section) ---------- */
+.sv-form-card { background: var(--sv-white); color: var(--sv-text); border-radius: 1rem; }
+
+/* ---------- 8. Footer ---------- */
+.sv-footer { background: var(--sv-sand); border-top: 4px solid var(--sv-red); color: var(--sv-text); }
+.sv-footer a { color: var(--sv-text); text-decoration: none; }
+.sv-footer a:hover { color: var(--sv-red); }
+.sv-footer hr { border-color: rgba(43,27,20,.2); }
+
+/* ---------- 9. Status badges (used by common/StatusBadge.jsx) ---------- */
+.sv-status { display: inline-block; padding: .25rem .7rem; border-radius: 50rem; font-size: .78rem; font-weight: 600; }
+.sv-status-green   { background: #2e7d4f; color: #fff; }
+.sv-status-saffron { background: var(--sv-saffron); color: var(--sv-text); }
+.sv-status-red     { background: var(--sv-red); color: #fff; }
+.sv-status-slate   { background: #5b6b7a; color: #fff; }
+.sv-status-grey    { background: #6b6b6b; color: #fff; }
+
+/* ---------- 10. Staff sidebar ---------- */
+.sv-sidebar { background: var(--sv-sand); border-right: 3px solid var(--sv-red); }
+.sv-sidebar-top { border-bottom: 1px solid rgba(43,27,20,.15); }
+.sv-sidebar .nav-link { color: var(--sv-text); border-left: 4px solid transparent; padding: .65rem 1.2rem; }
+.sv-sidebar .nav-link:hover { color: var(--sv-red); }
+.sv-sidebar .nav-link.active { background: var(--sv-white); color: var(--sv-red); border-left-color: var(--sv-red); font-weight: 600; }
+
+/* ---------- 11. Menu: category pills, quantity stepper, cart drawer ---------- */
+.sv-pill { background: transparent; color: var(--sv-text); border: 2px solid var(--sv-red); border-radius: 50rem; padding: .35rem 1.1rem; font-size: .9rem; }
+.sv-pill:hover { background: rgba(142,27,31,.1); }
+.sv-pill-on, .sv-pill-on:hover { background: var(--sv-red); color: #fff; }
+.sv-dim { opacity: .6; }
+
+.sv-stepper { display: inline-flex; align-items: center; border: 1px solid var(--sv-red); border-radius: 50rem; overflow: hidden; }
+.sv-stepper button { background: var(--sv-red); color: #fff; border: 0; width: 30px; height: 30px; }
+.sv-stepper span { padding: 0 .8rem; }
+
+.sv-backdrop { background: rgba(43,27,20,.5); z-index: 1040; }
+.sv-drawer { width: 100%; max-width: 400px; background: var(--sv-cream); border-left: 3px solid var(--sv-red); z-index: 1050; }
+.sv-cart-line { border-bottom: 1px solid rgba(43,27,20,.15); }
+
+/* ---------- 12. Reservation: booking slip QR ---------- */
+.sv-qr { width: 150px; height: 150px; background: #fff; padding: 6px; border-radius: 6px; object-fit: contain; }
+
+/* ---------- 13. Staff: table tiles + selected order row ---------- */
+.sv-tile { border: 0; border-radius: .8rem; padding: .9rem; min-height: 110px; box-shadow: 0 2px 8px rgba(43,27,20,.15); }
+.sv-tile-available { background: #2e7d4f; color: #fff; }
+.sv-tile-reserved  { background: var(--sv-saffron); color: var(--sv-text); }
+.sv-tile-occupied  { background: var(--sv-red); color: #fff; }
+.sv-tile-cleaning  { background: #5b6b7a; color: #fff; }
+.sv-tile-blocked   { background: #6b6b6b; color: #fff; }
+.sv-tile-selected  { outline: 3px solid var(--sv-text); }
+.table > tbody > tr.sv-row-selected > * { --bs-table-bg: var(--sv-sand); }

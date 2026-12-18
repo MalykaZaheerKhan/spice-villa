@@ -1,0 +1,12 @@
+{
+  "name": "spice-villa-selenium-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Selenium WebDriver automated test suite for Spice Villa",
+  "scripts": {
+    "test": "node spiceVilla.test.js"
+  },
+  "dependencies": {
+    "selenium-webdriver": "^4.30.0"
+  }
+}

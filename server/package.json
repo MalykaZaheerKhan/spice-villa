@@ -2,7 +2,6 @@
   "name": "spice-villa-server",
   "version": "1.0.0",
   "private": true,
-  "type": "module",
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js"
@@ -16,6 +15,7 @@
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "node-cron": "^4.6.0",
+    "nodemon": "^3.1.14",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "zod": "^4.6.7"
