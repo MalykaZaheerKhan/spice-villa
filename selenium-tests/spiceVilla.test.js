@@ -49,15 +49,20 @@ async function runTests() {
     try {
       await driver.get(`${BASE_URL}/menu`);
       const addBtn = await driver.wait(
-        until.elementLocated(By.xpath("//button[normalize-space()='Add']")),
+        until.elementLocated(By.xpath("//button[normalize-space()='Add' and not(@disabled)]")),
         10000
       );
+      await driver.executeScript("arguments[0].scrollIntoView({ block: 'center' });", addBtn);
+      await driver.wait(until.elementIsVisible(addBtn), 5000);
+      await driver.wait(until.elementIsEnabled(addBtn), 5000);
       await addBtn.click();
 
       const cartBtn = await driver.wait(
-        until.elementLocated(By.xpath("//button[contains(., 'Cart (')]")),
+        until.elementLocated(By.xpath("//button[contains(., 'Cart (') and not(contains(., 'Cart (0)'))]")),
         10000
       );
+      const cartText = await cartBtn.getText();
+      assert.ok(!cartText.includes('Cart (0)'), `Expected cart count to increase, got "${cartText}"`);
       await cartBtn.click();
 
       const checkoutBtn = await driver.wait(
@@ -69,7 +74,7 @@ async function runTests() {
 
       await driver.wait(until.urlContains('/checkout'), 10000);
       await setInputValue(driver, By.id('checkoutName'), 'Selenium Customer');
-      await setInputValue(driver, By.id('checkoutPhone'), '0300-7778899');
+      await setInputValue(driver, By.id('checkoutPhone'), '03007778899');
 
       const submitOrderBtn = await driver.findElement(
         By.xpath("//button[@type='submit' and contains(., 'Place Order')]")
@@ -159,11 +164,15 @@ async function runTests() {
 
       await driver.wait(until.elementLocated(By.id('resName')), 10000);
       await setInputValue(driver, By.id('resName'), 'Selenium Diner');
-      await setInputValue(driver, By.id('resPhone'), '0300-5551234');
+      await setInputValue(driver, By.id('resPhone'), '03005551234');
 
-      const confirmBtn = await driver.findElement(
-        By.xpath("//button[@type='submit' and contains(., 'Confirm & Pay')]")
+      const confirmBtn = await driver.wait(
+        until.elementLocated(By.xpath("//button[@type='submit' and contains(., 'Confirm & Pay')]")),
+        10000
       );
+      await driver.executeScript("arguments[0].scrollIntoView({ block: 'center' });", confirmBtn);
+      await driver.wait(until.elementIsVisible(confirmBtn), 5000);
+      await driver.wait(until.elementIsEnabled(confirmBtn), 5000);
       await confirmBtn.click();
 
       const bookingRefEl = await driver.wait(

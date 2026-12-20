@@ -8,14 +8,13 @@ function startCleaningBufferJob() {
         `UPDATE restaurant_tables t
          SET status = 'Available'
          WHERE t.status = 'Cleaning'
-           AND EXISTS (
-             SELECT 1
+           AND (
+             SELECT MAX(b.closed_at)
              FROM dining_sessions ds
              JOIN bills b ON b.session_id = ds.session_id
              WHERE ds.table_id = t.table_id
                AND b.status = 'Paid'
-               AND b.closed_at + INTERVAL '15 minutes' <= NOW()
-           )
+           ) + INTERVAL '15 minutes' <= NOW()
            AND NOT EXISTS (
              SELECT 1
              FROM dining_sessions ds2

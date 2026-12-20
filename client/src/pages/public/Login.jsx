@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import logo from '../../assets/logo/logo.png';
 import { loginUser } from '../../api/auth';
 import useAuth from '../../hooks/useAuth';
+import { isValidEmail } from '../../utils/validators';
 
 function Login() {
   const navigate = useNavigate();
@@ -11,15 +12,37 @@ function Login() {
   const { login } = useAuth();
 
   const [form, setForm] = useState({ email: '', password: '' });
+  const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const validate = () => {
+    const errors = {};
+    const trimmedEmail = form.email.trim();
+    if (!trimmedEmail) {
+      errors.email = 'Email address is required.';
+    } else if (!isValidEmail(trimmedEmail)) {
+      errors.email = 'Please enter a valid email address.';
+    }
+
+    if (!form.password) {
+      errors.password = 'Password is required.';
+    } else if (!form.password.trim()) {
+      errors.password = 'Password cannot contain only spaces.';
+    } else if (form.password.length < 6) {
+      errors.password = 'Password must be at least 6 characters.';
+    }
+    return errors;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     setError('');
 
-    if (!form.email.trim() || !form.password) {
-      setError('Please enter your staff email and password.');
+    const errors = validate();
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
       return;
     }
 
@@ -75,12 +98,19 @@ function Login() {
               <input
                 id="staffEmail"
                 type="email"
-                className="form-control"
+                className={`form-control ${fieldErrors.email ? 'is-invalid' : ''}`}
                 placeholder="staff@spicevilla.pk"
                 value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                onChange={(e) => {
+                  setForm({ ...form, email: e.target.value });
+                  if (fieldErrors.email) setFieldErrors({ ...fieldErrors, email: '' });
+                }}
                 disabled={loading}
+                aria-invalid={Boolean(fieldErrors.email)}
               />
+              {fieldErrors.email && (
+                <div className="invalid-feedback">{fieldErrors.email}</div>
+              )}
             </div>
 
             <div className="mb-4">
@@ -90,12 +120,19 @@ function Login() {
               <input
                 id="staffPassword"
                 type="password"
-                className="form-control"
+                className={`form-control ${fieldErrors.password ? 'is-invalid' : ''}`}
                 placeholder="Enter password"
                 value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                onChange={(e) => {
+                  setForm({ ...form, password: e.target.value });
+                  if (fieldErrors.password) setFieldErrors({ ...fieldErrors, password: '' });
+                }}
                 disabled={loading}
+                aria-invalid={Boolean(fieldErrors.password)}
               />
+              {fieldErrors.password && (
+                <div className="invalid-feedback">{fieldErrors.password}</div>
+              )}
             </div>
 
             <button

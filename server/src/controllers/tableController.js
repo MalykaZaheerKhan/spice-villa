@@ -1,16 +1,10 @@
 // server/src/controllers/tableController.js
 const pool = require('../config/db');
+const tableRepo = require('../repositories/tableRepository');
 
 async function listTables(req, res) {
   try {
-    const { rows } = await pool.query(
-      `SELECT t.table_id, t.table_code, t.capacity, t.status, a.area_name,
-              ds.session_id, ds.session_type, ds.guest_count AS active_guests, ds.start_time AS seated_at
-       FROM restaurant_tables t
-       JOIN dining_areas a ON t.area_id = a.area_id
-       LEFT JOIN dining_sessions ds ON ds.table_id = t.table_id AND ds.status IN ('Open', 'BillPending')
-       ORDER BY a.area_id, t.table_code`
-    );
+    const rows = await tableRepo.findAllTables();
     res.json(rows);
   } catch (err) {
     console.error('listTables error:', err);
@@ -18,58 +12,58 @@ async function listTables(req, res) {
   }
 }
 
-// Staff: Seat a walk-in party at an Available table
 async function seatWalkIn(req, res) {
   const { id } = req.params;
-  const { guest_count } = req.body;
+  const guestCount = Number(req.body.guest_count);
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
-    const { rows: tableRows } = await client.query(
-      'SELECT * FROM restaurant_tables WHERE table_id = $1 FOR UPDATE',
-      [id]
-    );
-    const table = tableRows[0];
-    if (!table || table.status !== 'Available') {
+    const table = await tableRepo.findTableForUpdate(client, id);
+    if (!table) {
       await client.query('ROLLBACK');
-      return res.status(409).json({ message: 'Table is not available for walk-in' });
+      return res.status(404).json({ message: 'Table not found' });
     }
-
-    const { rows: clashRows } = await client.query(
-      `SELECT reservation_id, booking_ref, start_time
-       FROM reservations
-       WHERE table_id = $1
-         AND status IN ('Held', 'Confirmed', 'Arrived', 'Seated')
-         AND tstzrange(start_time - INTERVAL '15 minutes', end_time + INTERVAL '15 minutes') &&
-             tstzrange(NOW(), NOW() + INTERVAL '2 hours')
-       LIMIT 1`,
-      [id]
-    );
-    if (clashRows[0]) {
+    if (table.status !== 'Available') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ message: `Table ${table.table_code} is not available for walk-in (current status: ${table.status}).` });
+    }
+    if (guestCount > table.capacity) {
       await client.query('ROLLBACK');
       return res.status(409).json({
-        message: `Table clashes with upcoming reservation ${clashRows[0].booking_ref}.`,
+        message: `Table ${table.table_code} only seats up to ${table.capacity} guests.`,
       });
     }
 
-    await client.query(
-      "UPDATE restaurant_tables SET status = 'Occupied' WHERE table_id = $1",
-      [id]
-    );
+    const activeSession = await tableRepo.findActiveSession(id, client);
+    if (activeSession) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ message: 'Table already has an active dining session.' });
+    }
 
-    const { rows: sessionRows } = await client.query(
-      `INSERT INTO dining_sessions (table_id, session_type, guest_count, status, created_by)
-       VALUES ($1, 'Walk-in', $2, 'Open', $3)
-       RETURNING *`,
-      [id, Math.max(1, Number(guest_count) || 2), req.user?.user_id || null]
-    );
+    const clash = await tableRepo.findUpcomingReservationClash(client, id);
+    if (clash) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        message: `Table clashes with upcoming reservation ${clash.booking_ref}.`,
+      });
+    }
+
+    await tableRepo.updateTableStatus(id, 'Occupied', client);
+    const session = await tableRepo.createWalkInSession(client, {
+      tableId: id,
+      guestCount,
+      userId: req.user?.user_id || null,
+    });
 
     await client.query('COMMIT');
-    res.status(201).json(sessionRows[0]);
+    res.status(201).json(session);
   } catch (err) {
     await client.query('ROLLBACK');
+    if (err.code === '23505') {
+      return res.status(409).json({ message: 'Table already has an active dining session.' });
+    }
     console.error('seatWalkIn error:', err);
     res.status(500).json({ message: 'Failed to seat walk-in guests' });
   } finally {
@@ -77,39 +71,71 @@ async function seatWalkIn(req, res) {
   }
 }
 
-// Staff / Admin: Change table status ('Available', 'Cleaning', 'Blocked')
 async function updateTableStatus(req, res) {
   const { id } = req.params;
   const { status } = req.body;
-  const allowed = ['Available', 'Reserved', 'Occupied', 'Cleaning', 'Blocked'];
-  if (!allowed.includes(status)) {
-    return res.status(400).json({ message: 'Invalid table status' });
-  }
 
+  const client = await pool.connect();
   try {
+    await client.query('BEGIN');
+
+    const table = await tableRepo.findTableForUpdate(client, id);
+    if (!table) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ message: 'Table not found' });
+    }
+
+    if (status === 'Occupied' && table.status !== 'Occupied') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        message: 'Use walk-in seating or reservation check-in to mark a table Occupied.',
+      });
+    }
+
     if (status === 'Available') {
-      const { rows: activeSessions } = await pool.query(
-        `SELECT session_id FROM dining_sessions
-         WHERE table_id = $1 AND status IN ('Open', 'BillPending')
-         LIMIT 1`,
-        [id]
-      );
-      if (activeSessions[0]) {
+      const activeSession = await tableRepo.findActiveSession(id, client);
+      if (activeSession) {
+        await client.query('ROLLBACK');
         return res.status(409).json({
           message: 'Cannot mark table Available while a dining session is still open.',
         });
       }
+
+      if (table.status === 'Cleaning') {
+        const { rows: lastBillRows } = await client.query(
+          `SELECT MAX(b.closed_at) AS last_closed
+           FROM dining_sessions ds
+           JOIN bills b ON b.session_id = ds.session_id
+           WHERE ds.table_id = $1 AND b.status = 'Paid'`,
+          [id]
+        );
+        const lastClosed = lastBillRows[0]?.last_closed;
+        if (lastClosed && new Date(lastClosed).getTime() + 15 * 60 * 1000 > Date.now()) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({
+            message: 'Table is still within the 15-minute cleaning buffer and cannot be marked Available yet.',
+          });
+        }
+      }
+
+      const clash = await tableRepo.findUpcomingReservationClash(client, id);
+      if (clash && table.status === 'Reserved') {
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          message: `Cannot mark table Available due to active reservation ${clash.booking_ref}.`,
+        });
+      }
     }
 
-    const { rows } = await pool.query(
-      'UPDATE restaurant_tables SET status = $1 WHERE table_id = $2 RETURNING *',
-      [status, id]
-    );
-    if (!rows[0]) return res.status(404).json({ message: 'Table not found' });
-    res.json(rows[0]);
+    const updated = await tableRepo.updateTableStatus(id, status, client);
+    await client.query('COMMIT');
+    res.json(updated);
   } catch (err) {
+    await client.query('ROLLBACK');
     console.error('updateTableStatus error:', err);
     res.status(500).json({ message: 'Failed to update table status' });
+  } finally {
+    client.release();
   }
 }
 

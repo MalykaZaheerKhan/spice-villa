@@ -9,14 +9,31 @@ const reservationRoutes = require('./routes/reservations');
 const orderRoutes = require('./routes/orders');
 const tableRoutes = require('./routes/tables');
 const billingRoutes = require('./routes/billing');
+const { env } = require('./config/env');
 const { authLimiter, apiLimiter } = require('./middleware/rateLimit');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
 
+const allowedOrigins = env.CLIENT_ORIGIN.split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 app.use(helmet());
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }));
-app.use(express.json());
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Allow same-origin / non-browser requests (no Origin header)
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error('Not allowed by CORS'));
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  })
+);
+app.use(express.json({ limit: '100kb' }));
 app.use('/api', apiLimiter);
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));

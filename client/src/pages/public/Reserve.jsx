@@ -1,25 +1,42 @@
 // client/src/pages/public/Reserve.jsx
-import { useState } from "react";
+import { useState, useRef } from "react";
 import AvailabilityForm from "../../components/reservation/AvailabilityForm";
 import BookingSlip from "../../components/reservation/BookingSlip";
 import {
   checkTableAvailability,
   createReservation,
+  getReservationByRef,
   cancelReservation,
 } from "../../api/reservations";
+import { isValidPhone11, isValidEmail, PHONE_ERROR_MSG } from "../../utils/validators";
+
+function generateSubmissionToken() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID().replace(/-/g, "");
+  }
+  return `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`;
+}
 
 function Reserve() {
-  const [slot, setSlot] = useState(null); // checked availability slot + matching tables
+  const [slot, setSlot] = useState(null);
   const [guestForm, setGuestForm] = useState({
     guest_name: "",
     guest_phone: "",
     guest_email: "",
   });
+  const [guestErrors, setGuestErrors] = useState({});
   const [booking, setBooking] = useState(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
   const [confirming, setConfirming] = useState(false);
+
+  // Find My Booking state (PDF 3.1.B)
+  const [lookupForm, setLookupForm] = useState({ ref: "", phone: "" });
+  const [lookupErrors, setLookupErrors] = useState({});
+  const [lookingUp, setLookingUp] = useState(false);
+
+  const submissionTokenRef = useRef(generateSubmissionToken());
 
   /* ========== 1. CHECK AVAILABILITY ========== */
   const handleCheckAvailability = async (values) => {
@@ -27,6 +44,7 @@ function Reserve() {
     setError("");
     setMessage("");
     setSlot(null);
+    setGuestErrors({});
 
     try {
       const data = await checkTableAvailability({
@@ -44,6 +62,7 @@ function Reserve() {
         return;
       }
 
+      submissionTokenRef.current = generateSubmissionToken();
       setSlot({
         ...values,
         tables: data.tables,
@@ -65,8 +84,30 @@ function Reserve() {
     e.preventDefault();
     if (!slot || confirming) return;
 
-    if (!guestForm.guest_name.trim() || !guestForm.guest_phone.trim()) {
-      setError("Please enter your full name and phone number.");
+    const trimmedName = guestForm.guest_name.trim();
+    const trimmedPhone = guestForm.guest_phone.trim();
+    const trimmedEmail = guestForm.guest_email.trim();
+    const foundErrors = {};
+
+    if (!trimmedName) {
+      foundErrors.guest_name = "Full name is required.";
+    } else if (trimmedName.length < 2) {
+      foundErrors.guest_name = "Full name must be at least 2 characters.";
+    }
+
+    if (!trimmedPhone) {
+      foundErrors.guest_phone = "Phone number is required.";
+    } else if (!isValidPhone11(trimmedPhone)) {
+      foundErrors.guest_phone = PHONE_ERROR_MSG;
+    }
+
+    if (trimmedEmail && !isValidEmail(trimmedEmail)) {
+      foundErrors.guest_email = "Please enter a valid email address.";
+    }
+
+    setGuestErrors(foundErrors);
+    if (Object.keys(foundErrors).length > 0) {
+      setError("Please fix the highlighted fields before confirming.");
       return;
     }
 
@@ -75,9 +116,10 @@ function Reserve() {
     setMessage("");
     try {
       const data = await createReservation({
-        guest_name: guestForm.guest_name.trim(),
-        guest_phone: guestForm.guest_phone.trim(),
-        guest_email: guestForm.guest_email.trim() || undefined,
+        submission_token: submissionTokenRef.current,
+        guest_name: trimmedName,
+        guest_phone: trimmedPhone,
+        guest_email: trimmedEmail || undefined,
         area: slot.area,
         date: slot.date,
         start_time: slot.time,
@@ -93,6 +135,8 @@ function Reserve() {
       });
       setSlot(null);
       setGuestForm({ guest_name: "", guest_phone: "", guest_email: "" });
+      setGuestErrors({});
+      submissionTokenRef.current = generateSubmissionToken();
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -103,7 +147,38 @@ function Reserve() {
     }
   };
 
-  /* ========== 3. CANCEL RESERVATION ========== */
+  /* ========== 3. FIND MY BOOKING ========== */
+  const handleLookupBooking = async (e) => {
+    e.preventDefault();
+    if (lookingUp) return;
+
+    const trimmedRef = lookupForm.ref.trim();
+    const trimmedPhone = lookupForm.phone.trim();
+    const errs = {};
+    if (!trimmedRef) errs.ref = "Booking ID is required (e.g. SV-XXXXXX).";
+    if (!trimmedPhone) {
+      errs.phone = "Phone number is required.";
+    } else if (!isValidPhone11(trimmedPhone)) {
+      errs.phone = PHONE_ERROR_MSG;
+    }
+    setLookupErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
+    setLookingUp(true);
+    setError("");
+    setMessage("");
+    try {
+      const data = await getReservationByRef(trimmedRef, trimmedPhone);
+      setBooking(data);
+      setSlot(null);
+    } catch (err) {
+      setError(err.response?.data?.message || "Booking not found.");
+    } finally {
+      setLookingUp(false);
+    }
+  };
+
+  /* ========== 4. CANCEL RESERVATION ========== */
   const handleCancel = async () => {
     if (!booking?.reservation_id) return;
     setError("");
@@ -117,7 +192,7 @@ function Reserve() {
         }
       );
       setBooking((prev) => ({ ...prev, status: data.status || "Cancelled" }));
-      setMessage("Your reservation has been cancelled.");
+      setMessage(data.message || "Your reservation has been cancelled.");
     } catch (err) {
       setError(
         err.response?.data?.message || "Could not cancel this booking."
@@ -184,6 +259,7 @@ function Reserve() {
                 <form
                   className="sv-form-card p-4 shadow mt-4"
                   onSubmit={handleConfirmBooking}
+                  noValidate
                 >
                   <div className="d-flex justify-content-between align-items-center mb-3">
                     <h4 className="mb-0">
@@ -208,32 +284,44 @@ function Reserve() {
                       <input
                         id="resName"
                         type="text"
-                        className="form-control"
+                        className={`form-control ${guestErrors.guest_name ? "is-invalid" : ""}`}
                         placeholder="e.g. Ayesha Khan"
                         value={guestForm.guest_name}
-                        onChange={(e) =>
-                          setGuestForm({ ...guestForm, guest_name: e.target.value })
-                        }
+                        onChange={(e) => {
+                          setGuestForm({ ...guestForm, guest_name: e.target.value });
+                          if (guestErrors.guest_name) {
+                            setGuestErrors({ ...guestErrors, guest_name: "" });
+                          }
+                        }}
                         disabled={confirming}
-                        required
                       />
+                      {guestErrors.guest_name && (
+                        <div className="invalid-feedback">{guestErrors.guest_name}</div>
+                      )}
                     </div>
                     <div className="col-12 col-sm-6">
                       <label className="form-label small fw-medium" htmlFor="resPhone">
-                        Phone Number
+                        Phone Number (11 digits, numbers only)
                       </label>
                       <input
                         id="resPhone"
                         type="tel"
-                        className="form-control"
-                        placeholder="0300-1234567"
+                        inputMode="numeric"
+                        maxLength={11}
+                        className={`form-control ${guestErrors.guest_phone ? "is-invalid" : ""}`}
+                        placeholder="e.g. 03001234567"
                         value={guestForm.guest_phone}
-                        onChange={(e) =>
-                          setGuestForm({ ...guestForm, guest_phone: e.target.value })
-                        }
+                        onChange={(e) => {
+                          setGuestForm({ ...guestForm, guest_phone: e.target.value });
+                          if (guestErrors.guest_phone) {
+                            setGuestErrors({ ...guestErrors, guest_phone: "" });
+                          }
+                        }}
                         disabled={confirming}
-                        required
                       />
+                      {guestErrors.guest_phone && (
+                        <div className="invalid-feedback">{guestErrors.guest_phone}</div>
+                      )}
                     </div>
                     <div className="col-12">
                       <label className="form-label small fw-medium" htmlFor="resEmail">
@@ -242,14 +330,20 @@ function Reserve() {
                       <input
                         id="resEmail"
                         type="email"
-                        className="form-control"
+                        className={`form-control ${guestErrors.guest_email ? "is-invalid" : ""}`}
                         placeholder="ayesha@example.com"
                         value={guestForm.guest_email}
-                        onChange={(e) =>
-                          setGuestForm({ ...guestForm, guest_email: e.target.value })
-                        }
+                        onChange={(e) => {
+                          setGuestForm({ ...guestForm, guest_email: e.target.value });
+                          if (guestErrors.guest_email) {
+                            setGuestErrors({ ...guestErrors, guest_email: "" });
+                          }
+                        }}
                         disabled={confirming}
                       />
+                      {guestErrors.guest_email && (
+                        <div className="invalid-feedback">{guestErrors.guest_email}</div>
+                      )}
                     </div>
                   </div>
 
@@ -264,6 +358,65 @@ function Reserve() {
                   </button>
                 </form>
               )}
+
+              {/* Find My Booking (PDF 3.1.B) */}
+              <form
+                className="sv-form-card p-4 shadow-sm mt-5"
+                onSubmit={handleLookupBooking}
+                noValidate
+              >
+                <h5 className="mb-1">Find My Booking</h5>
+                <p className="small sv-muted mb-3">
+                  Enter your booking ID and the 11-digit phone number used when booking.
+                </p>
+                <div className="row g-3 align-items-start">
+                  <div className="col-12 col-sm-5">
+                    <input
+                      id="lookupRef"
+                      type="text"
+                      className={`form-control form-control-sm ${lookupErrors.ref ? "is-invalid" : ""}`}
+                      placeholder="Booking ID (e.g. SV-XXXXXX)"
+                      value={lookupForm.ref}
+                      onChange={(e) => {
+                        setLookupForm({ ...lookupForm, ref: e.target.value });
+                        if (lookupErrors.ref) setLookupErrors({ ...lookupErrors, ref: "" });
+                      }}
+                      disabled={lookingUp}
+                    />
+                    {lookupErrors.ref && (
+                      <div className="invalid-feedback">{lookupErrors.ref}</div>
+                    )}
+                  </div>
+                  <div className="col-12 col-sm-5">
+                    <input
+                      id="lookupPhone"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={11}
+                      className={`form-control form-control-sm ${lookupErrors.phone ? "is-invalid" : ""}`}
+                      placeholder="11-digit phone number"
+                      value={lookupForm.phone}
+                      onChange={(e) => {
+                        setLookupForm({ ...lookupForm, phone: e.target.value });
+                        if (lookupErrors.phone) setLookupErrors({ ...lookupErrors, phone: "" });
+                      }}
+                      disabled={lookingUp}
+                    />
+                    {lookupErrors.phone && (
+                      <div className="invalid-feedback">{lookupErrors.phone}</div>
+                    )}
+                  </div>
+                  <div className="col-12 col-sm-2 d-grid">
+                    <button
+                      type="submit"
+                      className="btn sv-btn-outline btn-sm rounded-pill"
+                      disabled={lookingUp}
+                    >
+                      {lookingUp ? "Finding..." : "Find"}
+                    </button>
+                  </div>
+                </div>
+              </form>
             </>
           )}
         </div>

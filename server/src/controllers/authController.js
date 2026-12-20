@@ -1,24 +1,14 @@
 // server/src/controllers/authController.js
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const pool = require('../config/db');
+const userRepo = require('../repositories/userRepository');
+const { env } = require('../config/env');
 
 async function login(req, res) {
   const { email, password } = req.body;
-  if (!email || !password) {
-    return res.status(400).json({ message: 'Email and password are required' });
-  }
 
   try {
-    const { rows } = await pool.query(
-      `SELECT u.user_id, u.full_name, u.email, u.password_hash, u.is_active, r.role_name AS role
-       FROM users u
-       JOIN roles r ON u.role_id = r.role_id
-       WHERE u.email = $1`,
-      [email.trim().toLowerCase()]
-    );
-
-    const user = rows[0];
+    const user = await userRepo.findByEmail(email);
     if (!user || !user.is_active) {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
@@ -35,8 +25,7 @@ async function login(req, res) {
       role: user.role,
     };
 
-    const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '12h' });
-
+    const token = jwt.sign(payload, env.JWT_SECRET, { expiresIn: '12h' });
     res.json({ token, user: payload });
   } catch (err) {
     console.error('Login error:', err);

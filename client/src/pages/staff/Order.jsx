@@ -18,6 +18,9 @@ function normalizeOrder(o) {
     phone: o.customer_phone || '—',
     total: Number(o.total_amount || 0),
     paymentStatus: o.payment_status,
+    cancelReason: o.cancel_reason || '',
+    cancelledAt: o.cancelled_at || null,
+    cancelledByName: o.cancelled_by_name || '',
     status: o.payment_status === 'Cancelled' ? 'Cancelled' : 'Received',
     items: (Array.isArray(o.items) ? o.items : []).map((item) => ({
       name: item.item_name,
@@ -88,7 +91,10 @@ function Orders() {
     setUpdating(true);
     setError('');
     try {
-      await updateOrderPayment(selectedOrder.orderId, { payment_status: 'Cancelled' });
+      await updateOrderPayment(selectedOrder.orderId, {
+        payment_status: 'Cancelled',
+        cancel_reason: cancelReason.trim(),
+      });
       setShowCancelBox(false);
       setCancelReason('');
       await fetchOrders();
@@ -243,6 +249,17 @@ function Orders() {
                       </strong>
                     </div>
                   </div>
+
+                  {selectedOrder.status === 'Cancelled' && selectedOrder.cancelReason && (
+                    <div className="alert alert-danger py-2 small mb-3">
+                      <strong>Cancellation Reason:</strong> {selectedOrder.cancelReason}
+                      {selectedOrder.cancelledByName && (
+                        <div className="text-muted mt-1">
+                          Cancelled by: {selectedOrder.cancelledByName}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <hr />
                   <h6 className="small fw-bold">Items (Snapshot at Order Time)</h6>

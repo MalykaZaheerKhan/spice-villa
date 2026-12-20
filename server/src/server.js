@@ -1,14 +1,14 @@
 // server/src/server.js
-require('dotenv').config();
+const { env, validateEnv } = require('./config/env');
 const app = require('./app');
 const startCleaningBufferJob = require('./jobs/cleaningBuffer');
 const startHoldExpiryJob = require('./jobs/holdExpiry');
 const startNoShowJob = require('./jobs/noShow');
 
-const PORT = process.env.PORT || 5000;
+validateEnv();
 
-app.listen(PORT, () => {
-  console.log(`Spice Villa API running on http://localhost:${PORT}`);
+app.listen(env.PORT, () => {
+  console.log(`Spice Villa API running on http://localhost:${env.PORT}`);
   startCleaningBufferJob();
   startHoldExpiryJob();
   startNoShowJob();

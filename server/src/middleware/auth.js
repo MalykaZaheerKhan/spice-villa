@@ -1,5 +1,7 @@
 // server/src/middleware/auth.js
 const jwt = require('jsonwebtoken');
+const { env } = require('../config/env');
+const requireRole = require('./requireRole');
 
 function authenticate(req, res, next) {
   const header = req.headers.authorization || '';
@@ -10,23 +12,11 @@ function authenticate(req, res, next) {
   }
 
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET); // { user_id, name, email, role }
+    req.user = jwt.verify(token, env.JWT_SECRET); // { user_id, name, email, role }
     next();
   } catch {
     return res.status(401).json({ message: 'Invalid or expired token' });
   }
 }
 
-function authorize(...allowedRoles) {
-  return (req, res, next) => {
-    if (!req.user) {
-      return res.status(401).json({ message: 'Authentication required' });
-    }
-    if (!allowedRoles.includes(req.user.role)) {
-      return res.status(403).json({ message: 'Access denied for your role' });
-    }
-    next();
-  };
-}
-
-module.exports = { authenticate, authorize };
+module.exports = { authenticate, authorize: requireRole, requireRole };

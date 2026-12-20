@@ -15,6 +15,13 @@ export const getReservations = async (params = {}) => {
   return data;
 };
 
+export const getReservationByRef = async (ref, phone) => {
+  const { data } = await api.get(`/reservations/${encodeURIComponent(ref)}`, {
+    params: { phone },
+  });
+  return data;
+};
+
 export const checkInReservation = async (checkInPayload) => {
   const { data } = await api.post('/reservations/checkin', checkInPayload);
   return data;

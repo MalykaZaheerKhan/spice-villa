@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { createOrder } from "../../api/orders";
 import useCart from "../../hooks/useCart";
 import formatPrice from "../../utils/formatPrice";
+import { isValidPhone11, PHONE_ERROR_MSG } from "../../utils/validators";
 
 function generateSubmissionToken() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -21,50 +22,107 @@ function Checkout() {
     type: "Pickup",
     paymentMethod: "Online",
   });
+  const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [confirmedOrder, setConfirmedOrder] = useState(null);
 
   const submissionTokenRef = useRef(generateSubmissionToken());
 
-  const handleChange = (e) =>
-    setForm({ ...form, [e.target.name]: e.target.value });
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => ({ ...prev, [name]: "" }));
+    }
+  };
+
+  const validate = () => {
+    const errors = {};
+    const trimmedName = form.name.trim();
+    const trimmedPhone = form.phone.trim();
+
+    if (!trimmedName) {
+      errors.name = "Customer name is required.";
+    } else if (trimmedName.length < 2) {
+      errors.name = "Name must be at least 2 characters.";
+    }
+
+    if (!trimmedPhone) {
+      errors.phone = "Phone number is required.";
+    } else if (!isValidPhone11(trimmedPhone)) {
+      errors.phone = PHONE_ERROR_MSG;
+    }
+
+    if (!["Pickup", "Delivery"].includes(form.type)) {
+      errors.type = "Please select a valid fulfilment type.";
+    }
+
+    if (!["Online", "Cash"].includes(form.paymentMethod)) {
+      errors.paymentMethod = "Please select a valid payment method.";
+    }
+
+    return errors;
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (loading || items.length === 0) return;
 
-    if (!form.name.trim() || !form.phone.trim()) {
-      setError("Please enter your name and phone number.");
+    const errors = validate();
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setError("Please fix the highlighted fields before placing your order.");
+      return;
+    }
+
+    if (items.some((i) => !Number.isInteger(Number(i.quantity)) || Number(i.quantity) < 1)) {
+      setError("Each item must have a whole-number quantity of at least 1.");
       return;
     }
 
     setLoading(true);
     setError("");
     try {
+      const trimmedName = form.name.trim();
+      const trimmedPhone = form.phone.trim();
+
       const payload = {
         submission_token: submissionTokenRef.current,
         order_source: "Online",
-        customer_name: form.name.trim(),
-        customer_phone: form.phone.trim(),
+        customer_name: trimmedName,
+        customer_phone: trimmedPhone,
         fulfilment_type: form.type,
         payment_method: form.paymentMethod,
         items: items.map((i) => ({
           id: i.id,
           name: i.name,
-          quantity: i.quantity,
+          quantity: Number(i.quantity),
+          expected_price: Number(i.price) > 0 ? Number(i.price) : undefined,
         })),
       };
 
       const data = await createOrder(payload);
       clearCart();
+      // Rotate token so a future intentional order creates a new order record
+      submissionTokenRef.current = generateSubmissionToken();
       setConfirmedOrder({
         ...data,
-        customer_name: form.name.trim(),
-        customer_phone: form.phone.trim(),
+        customer_name: trimmedName,
+        customer_phone: trimmedPhone,
         fulfilment_type: form.type,
       });
     } catch (err) {
+      const apiErrors = err.response?.data?.errors;
+      if (Array.isArray(apiErrors) && apiErrors.length > 0) {
+        const mapped = {};
+        for (const item of apiErrors) {
+          if (item.field === "customer_name") mapped.name = item.message;
+          if (item.field === "customer_phone") mapped.phone = item.message;
+          if (item.field === "fulfilment_type") mapped.type = item.message;
+        }
+        if (Object.keys(mapped).length > 0) setFieldErrors(mapped);
+      }
       setError(
         err.response?.data?.message ||
           "Could not place the order. Please try again."
@@ -166,35 +224,46 @@ function Checkout() {
         <div className="row g-4">
           {/* Customer details */}
           <div className="col-12 col-lg-7">
-            <form className="card sv-card p-4" onSubmit={handleSubmit}>
+            <form className="card sv-card p-4" onSubmit={handleSubmit} noValidate>
               <div className="mb-3">
                 <label className="form-label" htmlFor="checkoutName">
                   Name
                 </label>
                 <input
                   id="checkoutName"
-                  className="form-control"
+                  className={`form-control ${fieldErrors.name ? "is-invalid" : ""}`}
                   name="name"
+                  placeholder="Enter your full name"
                   value={form.name}
                   onChange={handleChange}
                   disabled={loading}
-                  required
+                  aria-invalid={Boolean(fieldErrors.name)}
                 />
+                {fieldErrors.name && (
+                  <div className="invalid-feedback">{fieldErrors.name}</div>
+                )}
               </div>
 
               <div className="mb-3">
                 <label className="form-label" htmlFor="checkoutPhone">
-                  Phone
+                  Phone (11 digits, numbers only)
                 </label>
                 <input
                   id="checkoutPhone"
-                  className="form-control"
+                  type="tel"
+                  inputMode="numeric"
+                  className={`form-control ${fieldErrors.phone ? "is-invalid" : ""}`}
                   name="phone"
+                  placeholder="e.g. 03001234567"
+                  maxLength={11}
                   value={form.phone}
                   onChange={handleChange}
                   disabled={loading}
-                  required
+                  aria-invalid={Boolean(fieldErrors.phone)}
                 />
+                {fieldErrors.phone && (
+                  <div className="invalid-feedback">{fieldErrors.phone}</div>
+                )}
               </div>
 
               <div className="mb-3">
@@ -203,7 +272,7 @@ function Checkout() {
                 </label>
                 <select
                   id="checkoutType"
-                  className="form-select"
+                  className={`form-select ${fieldErrors.type ? "is-invalid" : ""}`}
                   name="type"
                   value={form.type}
                   onChange={handleChange}
@@ -212,6 +281,9 @@ function Checkout() {
                   <option value="Pickup">Pickup</option>
                   <option value="Delivery">Delivery</option>
                 </select>
+                {fieldErrors.type && (
+                  <div className="invalid-feedback">{fieldErrors.type}</div>
+                )}
               </div>
 
               <div className="mb-4">
@@ -220,7 +292,7 @@ function Checkout() {
                 </label>
                 <select
                   id="checkoutPayment"
-                  className="form-select"
+                  className={`form-select ${fieldErrors.paymentMethod ? "is-invalid" : ""}`}
                   name="paymentMethod"
                   value={form.paymentMethod}
                   onChange={handleChange}
@@ -229,6 +301,9 @@ function Checkout() {
                   <option value="Online">Online Payment</option>
                   <option value="Cash">Cash on Pickup / Delivery</option>
                 </select>
+                {fieldErrors.paymentMethod && (
+                  <div className="invalid-feedback">{fieldErrors.paymentMethod}</div>
+                )}
               </div>
 
               {error && (

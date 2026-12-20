@@ -29,9 +29,7 @@ function BookingSlip({ booking, onCancel }) {
         ) / 10
       : 2);
 
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
-    qrToken
-  )}`;
+  const qrDataUrl = booking.qr_code || null;
 
   const statusTone = STATUS_CLASS[booking.status] || 'sv-status-grey';
 
@@ -88,13 +86,19 @@ function BookingSlip({ booking, onCancel }) {
 
         {/* QR code */}
         <div className="col-12 col-md-4 text-center">
-          <img
-            src={qrUrl}
-            alt="Booking QR code"
-            className="img-fluid rounded border p-1 bg-white"
-            width="150"
-            height="150"
-          />
+          {qrDataUrl ? (
+            <img
+              src={qrDataUrl}
+              alt="Booking QR code"
+              className="img-fluid rounded border p-1 bg-white"
+              width="150"
+              height="150"
+            />
+          ) : (
+            <div className="rounded border p-3 bg-white small text-break font-monospace">
+              {qrToken}
+            </div>
+          )}
           <small className="d-block sv-muted mt-1">Show on arrival</small>
         </div>
       </div>

@@ -1,21 +1,9 @@
 // server/src/controllers/menuController.js
-const pool = require('../config/db');
+const menuRepo = require('../repositories/menuRepository');
 
 async function getMenu(req, res) {
   try {
-    const { rows } = await pool.query(
-      `SELECT m.item_id AS id,
-              m.item_name AS name,
-              m.description,
-              m.price,
-              m.image_url AS image,
-              m.is_available,
-              c.category_name AS category
-       FROM menu_items m
-       JOIN menu_categories c ON m.category_id = c.category_id
-       WHERE c.is_active = TRUE
-       ORDER BY c.display_order, m.item_id`
-    );
+    const rows = await menuRepo.findAllMenuItems();
     res.json(rows);
   } catch (err) {
     console.error('getMenu error:', err);
@@ -23,20 +11,88 @@ async function getMenu(req, res) {
   }
 }
 
+async function getCategories(req, res) {
+  try {
+    const rows = await menuRepo.findAllCategories();
+    res.json(rows);
+  } catch (err) {
+    console.error('getCategories error:', err);
+    res.status(500).json({ message: 'Failed to load menu categories' });
+  }
+}
+
+async function createMenuItem(req, res) {
+  try {
+    const category = await menuRepo.findCategoryById(req.body.category_id);
+    if (!category) {
+      return res.status(400).json({ message: 'Selected category does not exist' });
+    }
+
+    const created = await menuRepo.createMenuItem(req.body);
+    res.status(201).json(created);
+  } catch (err) {
+    console.error('createMenuItem error:', err);
+    res.status(500).json({ message: 'Failed to create menu item' });
+  }
+}
+
+async function updateMenuItem(req, res) {
+  const { id } = req.params;
+  try {
+    const category = await menuRepo.findCategoryById(req.body.category_id);
+    if (!category) {
+      return res.status(400).json({ message: 'Selected category does not exist' });
+    }
+
+    const updated = await menuRepo.updateMenuItem(id, req.body);
+    if (!updated) {
+      return res.status(404).json({ message: 'Menu item not found' });
+    }
+    res.json(updated);
+  } catch (err) {
+    console.error('updateMenuItem error:', err);
+    res.status(500).json({ message: 'Failed to update menu item' });
+  }
+}
+
 async function toggleAvailability(req, res) {
   const { id } = req.params;
   const { is_available } = req.body;
   try {
-    const { rows } = await pool.query(
-      'UPDATE menu_items SET is_available = $1 WHERE item_id = $2 RETURNING item_id AS id, is_available',
-      [Boolean(is_available), id]
-    );
-    if (!rows[0]) return res.status(404).json({ message: 'Item not found' });
-    res.json(rows[0]);
+    const updated = await menuRepo.updateAvailability(id, is_available);
+    if (!updated) return res.status(404).json({ message: 'Item not found' });
+    res.json(updated);
   } catch (err) {
     console.error('toggleAvailability error:', err);
     res.status(500).json({ message: 'Failed to update dish availability' });
   }
 }
 
-module.exports = { getMenu, toggleAvailability };
+async function deleteMenuItem(req, res) {
+  const { id } = req.params;
+  try {
+    const deleted = await menuRepo.deleteMenuItem(id);
+    if (!deleted) {
+      return res.status(404).json({ message: 'Menu item not found' });
+    }
+    res.json({ message: `"${deleted.name}" deleted`, id: deleted.id });
+  } catch (err) {
+    if (err.code === '23503') {
+      return res.status(409).json({
+        message:
+          'Cannot delete this dish because it is referenced by existing orders. Mark it Unavailable instead.',
+      });
+    }
+    console.error('deleteMenuItem error:', err);
+    res.status(500).json({ message: 'Failed to delete menu item' });
+  }
+}
+
+module.exports = {
+  getMenu,
+  getCategories,
+  createMenuItem,
+  updateMenuItem,
+  toggleAvailability,
+  deleteMenuItem,
+};
